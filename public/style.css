@@ -42,6 +42,7 @@ td.time.late small { color: var(--late); }
 .cancelled td { text-decoration: line-through; opacity: .6; }
 .empty, .error { padding: 24px 4px; color: var(--muted); text-align: center; }
 .error { color: var(--late); }
+.error p { margin: 0 0 12px; }
 
 /* admin */
 .modes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 6px; font-size: 14px; }
