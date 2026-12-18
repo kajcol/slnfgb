@@ -3,11 +3,17 @@
 // which are kept in this browser's localStorage.
 const SL = (() => {
   const API = 'https://transport.integration.sl.se/v1';
+  // The departures function in api/ (Trafiklab realtime data: more departures than SL's
+  // API, which gives at most 3 per line and direction). Empty = SL's API only. Locally,
+  // run it with `node api/dev-server.js`; pages opened from this machine or the local
+  // network use it. SL's API is used whenever the function fails.
+  const LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+  const DEPARTURES_API = LOCAL ? `http://${location.hostname}:7071/api` : '';
   const MODE_ORDER = ['METRO', 'TRAIN', 'TRAM', 'BUS', 'SHIP', 'FERRY'];
   const norm = s => (s || '').toLowerCase().normalize('NFC').replace(/[^a-zåäöéü0-9]/g, '');
 
   // ---------- stops (built by build.js) ----------
-  let sites = [];            // [{id,name,note,lat,lon,modes,alias}]
+  let sites = [];            // [{id,name,note,lat,lon,modes,alias,tl}]  tl = Trafiklab stop id
   let byName = new Map();    // normalised name -> best site
   let byId = new Map();
   let stopsLoading = null;
@@ -16,7 +22,7 @@ const SL = (() => {
     stopsLoading ||= fetch('stops.json')
       .then(r => { if (!r.ok) throw new Error(`Could not load the stop list (HTTP ${r.status})`); return r.json(); })
       .then(rows => {
-        sites = rows.map(([id, name, note, lat, lon, modes, alias = []]) => ({ id, name, note, lat, lon, modes, alias }));
+        sites = rows.map(([id, name, note, lat, lon, modes, alias = [], tl = null]) => ({ id, name, note, lat, lon, modes, alias, tl }));
         for (const s of sites) {
           byId.set(s.id, s);
           for (const n of [s.name, ...s.alias]) {
@@ -102,12 +108,49 @@ const SL = (() => {
   const lineKey = d => `${d.line?.transport_mode}|${d.line?.designation}`;
   const depCache = new Map(); // id -> {at, data}; short cache so the lines list and departures share calls
 
+  // Every line that stops at a site on any day of the timetable, from lines.json (built
+  // by build.js); missing or failed -> {} so the live departures still fill the list.
+  let timetableLoading = null;
+  const timetable = () => timetableLoading ||= fetch('lines.json')
+    .then(r => r.ok ? r.json() : {})
+    .catch(() => ({}));
+
+  // Departures from the function, or null if the stop has no Trafiklab id or it fails.
+  // Trafiklab also lists other operators (SJ, Arlanda Express…) and sometimes names a
+  // mode differently (Roslagsbanan), so departures are matched to the SL lines the
+  // timetable (lines.json) has for the stop; with no timetable entry all are kept.
+  async function viaFunction(id) {
+    try {
+      await loadStops();
+      const tl = byId.get(id)?.tl;
+      if (!tl) return null;
+      const [r, tt] = await Promise.all([fetch(`${DEPARTURES_API}/departures/${tl}`), timetable()]);
+      if (!r.ok) return null;
+      const data = await r.json();
+      const known = tt[id];
+      if (known?.length) {
+        const keys = new Set(known);
+        data.departures = (data.departures || []).filter(d => {
+          if (keys.has(lineKey(d))) return true;
+          const same = known.filter(k => k.split('|')[1] === d.line?.designation);
+          if (same.length !== 1) return false;
+          d.line.transport_mode = same[0].split('|')[0];
+          return true;
+        });
+      }
+      return data;
+    } catch { return null; }
+  }
+
   async function rawDepartures(id) {
     const c = depCache.get(id);
     if (c && Date.now() - c.at < 15000) return structuredClone(c.data);
-    const r = await fetch(`${API}/sites/${id}/departures?forecast=1200`);
-    if (!r.ok) throw new Error(`SL API: HTTP ${r.status}`);
-    const data = await r.json();
+    let data = DEPARTURES_API && await viaFunction(id);
+    if (!data) {
+      const r = await fetch(`${API}/sites/${id}/departures?forecast=1200`);
+      if (!r.ok) throw new Error(`SL API: HTTP ${r.status}`);
+      data = await r.json();
+    }
     depCache.set(id, { at: Date.now(), data });
     return structuredClone(data);
   }
@@ -125,12 +168,6 @@ const SL = (() => {
     return { axis, departures: deps, stop_deviations: data.stop_deviations || [] };
   }
 
-  // Every line that stops at a site on any day of the timetable, from lines.json (built
-  // by build.js); missing or failed -> {} so the live departures still fill the list.
-  let timetableLoading = null;
-  const timetable = () => timetableLoading ||= fetch('lines.json')
-    .then(r => r.ok ? r.json() : {})
-    .catch(() => ({}));
 
   // Lines at a stop: all from the timetable, plus any seen in the live departures
   // (in case the timetable file is a few days old): [{key, mode, designation}].

@@ -1,0 +1,4 @@
+.funcignore
+dev-server.js
+test/
+local.settings.json

@@ -105,7 +105,7 @@ function renderPanel() {
         </tr>`;
       }).join('')}</tbody>
     </table>`}
-    <div class="updated">Updated ${new Date().toLocaleTimeString('sv-SE', { timeZone: TZ })} · refreshes every 30 s</div>`;
+    <div class="updated">Updated ${new Date().toLocaleTimeString('sv-SE', { timeZone: TZ })} · refreshes every 30 s · Data: <a href="https://www.trafiklab.se/" target="_blank" rel="noopener">Trafiklab.se</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>`;
 
   panel.querySelector('#line').addEventListener('change', e => {
     localStorage.setItem(lineStoreKey(fav.id), e.target.value);

@@ -1,0 +1,9 @@
+{
+  "name": "sl-departures-api",
+  "private": true,
+  "description": "Azure Function: cached Trafiklab realtime departures for the SL departures site",
+  "main": "src/functions/*.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "dev": "node dev-server.js", "test": "node --test" },
+  "dependencies": { "@azure/functions": "^4.0.0" }
+}

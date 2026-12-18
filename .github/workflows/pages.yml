@@ -3,6 +3,7 @@
 # the committed public/stops.json and public/lines.json if a download fails).
 # The timetable is only downloaded on the Monday run and manual runs, because the
 # Trafiklab key (repository secret TRAFIKLAB_KEY) allows few downloads a month.
+# TRAFIKLAB_REALTIME_KEY is used for one stop-id lookup per run.
 name: Deploy to GitHub Pages
 
 on:
@@ -35,6 +36,7 @@ jobs:
       - run: node build.js
         env:
           TRAFIKLAB_KEY: ${{ github.event_name != 'push' && secrets.TRAFIKLAB_KEY || '' }}
+          TRAFIKLAB_REALTIME_KEY: ${{ secrets.TRAFIKLAB_REALTIME_KEY }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

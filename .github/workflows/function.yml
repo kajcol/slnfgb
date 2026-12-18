@@ -1,0 +1,44 @@
+# Deploys the departures function (api/) to Azure Functions on every push to main
+# that changes it. Skipped until the repository variable AZURE_FUNCTIONAPP_NAME is set.
+#
+# Signs in to Azure with OpenID Connect (no stored password): needs the repository
+# secrets AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID, of an identity
+# allowed to deploy to the Function App, with a federated credential for this
+# repository's main branch.
+name: Deploy function to Azure
+
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', '.github/workflows/function.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: function
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.AZURE_FUNCTIONAPP_NAME != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci && npm test && npm prune --omit=dev
+        working-directory: api
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+          package: api
+          sku: flexconsumption
