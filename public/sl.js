@@ -125,11 +125,23 @@ const SL = (() => {
     return { axis, departures: deps, stop_deviations: data.stop_deviations || [] };
   }
 
-  // Lines running from a stop right now: [{key, mode, designation}].
+  // Every line that stops at a site on any day of the timetable, from lines.json (built
+  // by build.js); missing or failed -> {} so the live departures still fill the list.
+  let timetableLoading = null;
+  const timetable = () => timetableLoading ||= fetch('lines.json')
+    .then(r => r.ok ? r.json() : {})
+    .catch(() => ({}));
+
+  // Lines at a stop: all from the timetable, plus any seen in the live departures
+  // (in case the timetable file is a few days old): [{key, mode, designation}].
+  // Throws only if both sources fail.
   async function lines(id) {
-    const data = await rawDepartures(id);
+    const [tt, live] = await Promise.all([timetable(), rawDepartures(id).catch(e => e)]);
+    const keys = [...(tt[id] || [])];
+    if (live instanceof Error) { if (!keys.length) throw live; }
+    else for (const d of live.departures || []) if (d.line?.transport_mode && d.line?.designation) keys.push(lineKey(d));
     const found = new Map();
-    for (const d of data.departures || []) found.set(lineKey(d), { key: lineKey(d), mode: d.line?.transport_mode, designation: d.line?.designation });
+    for (const k of keys) { const [mode, designation] = k.split('|'); found.set(k, { key: k, mode, designation }); }
     const rank = m => MODE_ORDER.indexOf(m);
     return [...found.values()].sort((a, b) =>
       rank(a.mode) - rank(b.mode) || String(a.designation).localeCompare(String(b.designation), 'sv', { numeric: true }));
