@@ -1,6 +1,4 @@
 node_modules/
-# runtime data
-favourites.json
 *.log
 # sites-cache.json and stop-areas-cache.json ARE committed: fallback stop data for fresh
 # deploys when SL rate-limits the download. The server refreshes them at runtime.

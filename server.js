@@ -1,5 +1,5 @@
 // SL Departures – tiny zero-dependency server.
-// Serves the static UI, stores the 4 favourites in favourites.json and proxies
+// Serves the static UI, keeps the 4 favourites in a browser cookie and proxies
 // SL's open Transport API (no API key needed), adding a compass direction
 // (N/S/E/W) to every departure.
 const http = require('http');
@@ -9,7 +9,6 @@ const path = require('path');
 const PORT = process.env.PORT || 8080;
 const API = 'https://transport.integration.sl.se/v1';
 const PUBLIC = path.join(__dirname, 'public');
-const LEGACY_FAV_FILE = path.join(__dirname, 'favourites.json'); // pre-cookie storage, read once to seed the cookie
 const COOKIE = 'sl_favs';
 const COOKIE_MAX_AGE = 400 * 24 * 3600; // 400 days, the longest browsers allow
 const SITES_CACHE = path.join(__dirname, 'sites-cache.json');
@@ -173,10 +172,6 @@ function favCookie(req, favs) {
   return `${COOKIE}=${encodeFavs(favs)}; Path=/; Max-Age=${COOKIE_MAX_AGE}; SameSite=Lax; HttpOnly${https ? '; Secure' : ''}`;
 }
 
-function readLegacyFavs() {
-  try { return sanitize(JSON.parse(fs.readFileSync(LEGACY_FAV_FILE, 'utf8'))); } catch { return null; }
-}
-
 // ---------- http ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
@@ -201,12 +196,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         await loadSites().catch(() => {});
         const cookie = getCookie(req, COOKIE);
-        let favs = cookie && decodeFavs(cookie);
-        if (!favs) {
-          // No cookie yet: carry over the old shared favourites.json once, if there is one.
-          favs = readLegacyFavs() || EMPTY;
-          if (favs !== EMPTY) res.setHeader('Set-Cookie', favCookie(req, favs));
-        }
+        const favs = (cookie && decodeFavs(cookie)) || EMPTY;
         return json(res, 200, favs.map(f => f && { ...f, available: byId.get(f.id)?.modes || [] }));
       }
       if (req.method === 'PUT') {
