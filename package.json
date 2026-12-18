@@ -1,8 +1,0 @@
-{
-  "name": "sl-departures",
-  "version": "1.0.0",
-  "private": true,
-  "description": "Live SL departures for 4 favourite stops",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" }
-}

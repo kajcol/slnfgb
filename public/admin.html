@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>Choose your 4 favourite stops</h1>
-  <a href="/">← Departures</a>
+  <a href="./">← Departures</a>
 </header>
 <main>
   <div class="panel" id="slots"></div>
@@ -19,6 +19,7 @@
   </div>
   <p class="updated">Search any SL stop: bus stops, tunnelbana, pendeltåg, tvärbana, lokalbanor and boats.</p>
 </main>
+<script src="sl.js"></script>
 <script>
 let favs = [null, null, null, null];
 const slotsEl = document.getElementById('slots');
@@ -51,7 +52,7 @@ function linesBlock(f, i) {
 
 async function loadLines(f) {
   if (linesCache[f.id]) return;
-  try { linesCache[f.id] = await (await fetch('/api/lines/' + f.id)).json(); }
+  try { linesCache[f.id] = await SL.lines(f.id); }
   catch { linesCache[f.id] = []; }
   render();
 }
@@ -94,7 +95,7 @@ function render() {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const q = input.value.trim();
-        hits = q.length < 2 ? [] : await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+        try { hits = await SL.search(q); } catch { hits = []; }
         active = -1; show();
       }, 200);
     });
@@ -144,14 +145,16 @@ function render() {
   });
 }
 
-document.getElementById('save').addEventListener('click', async () => {
-  const r = await fetch('/api/favourites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(favs) });
-  statusEl.textContent = r.ok ? '✓ Saved in this browser' : 'Save failed: ' + ((await r.json().catch(() => ({}))).error || r.status);
-  if (r.ok) load();
+document.getElementById('save').addEventListener('click', () => {
+  try { SL.saveFavs(favs); statusEl.textContent = '✓ Saved in this browser'; }
+  catch (e) { statusEl.textContent = 'Save failed: ' + e.message; }
 });
 
-const load = () => fetch('/api/favourites').then(r => r.json()).then(f => { favs = f; render(); });
-load();
+// Show the saved favourites, then add which transport types each stop has.
+favs = SL.getFavs();
+render();
+Promise.all(favs.map(async f => { if (f) f.available = await SL.availableModes(f.id); }))
+  .then(render, () => {});
 </script>
 </body>
 </html>

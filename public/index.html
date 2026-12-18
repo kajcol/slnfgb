@@ -9,12 +9,13 @@
 <body>
 <header>
   <h1>Departures</h1>
-  <a href="/admin">⚙ Choose stops</a>
+  <a href="admin.html">⚙ Choose stops</a>
 </header>
 <main>
   <nav class="tabs" id="tabs" role="tablist"></nav>
   <section class="panel" id="panel"></section>
 </main>
+<script src="sl.js"></script>
 <script>
 const REFRESH_MS = 30000;
 const SHOW = 10;
@@ -120,30 +121,22 @@ async function load() {
   clearTimeout(timer);
   const fav = favs[current];
   if (!fav) {
-    panel.innerHTML = `<div class="empty">No stops chosen yet. <a href="/admin">Choose your favourites</a>.</div>`;
+    panel.innerHTML = `<div class="empty">No stops chosen yet. <a href="admin.html">Choose your favourites</a>.</div>`;
     return;
   }
   if (!last || last.id !== fav.id) panel.innerHTML = '<div class="empty">Loading…</div>';
   try {
-    const r = await fetch('/api/departures/' + fav.id + '?' + new URLSearchParams({
-      ...(fav.axis && fav.axis !== 'auto' ? { axis: fav.axis } : {}),
-      ...(fav.modes?.length ? { modes: fav.modes.join(',') } : {}),
-      ...(fav.lines?.length ? { lines: fav.lines.join(',') } : {}),
-    }));
-    const data = await r.json();
-    last = r.ok ? { id: fav.id, ...data } : { id: fav.id, axis: 'NS', departures: [], error: data.error || 'Could not load departures' };
+    last = { id: fav.id, ...await SL.departures(fav) };
   } catch (e) {
-    last = { id: fav.id, axis: last?.axis || 'NS', departures: [], error: 'Network error – retrying…' };
+    last = { id: fav.id, axis: last?.axis || 'NS', departures: [], error: `Could not load departures (${e.message}) – retrying…` };
   }
   if (favs[current]?.id === fav.id) renderPanel();
   timer = setTimeout(load, REFRESH_MS);
 }
 
-fetch('/api/favourites').then(r => r.json()).then(f => {
-  favs = f;
-  if (!favs[current]) current = Math.max(0, favs.findIndex(Boolean));
-  renderTabs(); load();
-});
+favs = SL.getFavs();
+if (!favs[current]) current = Math.max(0, favs.findIndex(Boolean));
+renderTabs(); load();
 </script>
 </body>
 </html>
