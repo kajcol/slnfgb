@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SL avgångar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Departures</h1>
+  <a href="/admin">⚙ Choose stops</a>
+</header>
+<main>
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <section class="panel" id="panel"></section>
+</main>
+<script>
+const REFRESH_MS = 30000;
+const SHOW = 10;
+const AXIS_OPTIONS = {
+  NS: [['both', 'Both directions'], ['N', 'Northbound'], ['S', 'Southbound']],
+  EW: [['both', 'Both directions'], ['E', 'Eastbound'], ['W', 'Westbound']],
+};
+const MODE = { METRO: 'Tunnelbana', TRAIN: 'Pendeltåg', BUS: 'Buss', TRAM: 'Spårväg', SHIP: 'Båt', FERRY: 'Färja', TAXI: 'Taxi' };
+const ARROW = { N: '↑ N', S: '↓ S', E: '→ E', W: '← W' };
+
+let favs = [], current = +(localStorage.getItem('tab') || 0), timer, last = null;
+const tabsEl = document.getElementById('tabs');
+const panel = document.getElementById('panel');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dirKey = id => 'dir-' + id;
+const lineStoreKey = id => 'line-' + id;
+
+function renderTabs() {
+  tabsEl.innerHTML = favs.map((f, i) =>
+    `<button class="tab" role="tab" data-i="${i}" aria-selected="${i === current}" ${f ? '' : 'disabled'}>${f ? esc(f.name) : `Tab ${i + 1}`}</button>`).join('');
+}
+tabsEl.addEventListener('click', e => {
+  const b = e.target.closest('.tab'); if (!b || b.disabled) return;
+  current = +b.dataset.i; localStorage.setItem('tab', current);
+  renderTabs(); load();
+});
+
+const hhmm = iso => iso ? iso.slice(11, 16) : '';
+// SL times are Stockholm wall-clock without a zone; compare against Stockholm "now".
+const TZ = 'Europe/Stockholm';
+const sthlmNow = () => new Date(new Date().toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T'));
+function mins(iso) {
+  const m = Math.round((new Date(iso) - sthlmNow()) / 60000);
+  return m <= 0 ? 'Nu' : m + ' min';
+}
+
+function renderPanel() {
+  const fav = favs[current];
+  if (!last) return;
+  const { axis, departures, error } = last;
+  const opts = AXIS_OPTIONS[axis] || AXIS_OPTIONS.NS;
+  let dir = localStorage.getItem(dirKey(fav.id)) || 'both';
+  if (!opts.some(o => o[0] === dir)) dir = 'both';
+
+  // Lines seen at this stop (plus a saved choice that isn't running right now).
+  const lineKey = d => `${d.line?.transport_mode}|${d.line?.designation}`;
+  const lines = new Map();
+  for (const d of departures) lines.set(lineKey(d), { mode: d.line?.transport_mode, des: d.line?.designation });
+  let line = localStorage.getItem(lineStoreKey(fav.id)) || 'all';
+  if (line !== 'all' && !lines.has(line)) { const [mode, des] = line.split('|'); lines.set(line, { mode, des }); }
+  const modeRank = m => ['METRO', 'TRAIN', 'TRAM', 'BUS', 'SHIP', 'FERRY'].indexOf(m);
+  const lineOpts = [...lines].sort(([, a], [, b]) =>
+    modeRank(a.mode) - modeRank(b.mode) || String(a.des).localeCompare(String(b.des), 'sv', { numeric: true }));
+
+  const cutoff = sthlmNow() - 60000;   // hide departures already gone (SL keeps cancelled ones a while)
+  const list = departures
+    .filter(d => new Date(d.expected || d.scheduled) >= cutoff)
+    .filter(d => dir === 'both' || d.compass === dir)
+    .filter(d => line === 'all' || lineKey(d) === line)
+    .slice(0, SHOW);
+
+  panel.innerHTML = `
+    <div class="toolbar">
+      <h2>${esc(fav.name)}</h2>
+      <div class="filters">
+        <select id="line" aria-label="Line">
+          <option value="all">All lines</option>
+          ${lineOpts.map(([k, l]) => `<option value="${esc(k)}" ${k === line ? 'selected' : ''}>Line ${esc(l.des)} – ${esc(MODE[l.mode] || l.mode)}</option>`).join('')}
+        </select>
+        <select id="dir" aria-label="Direction">${opts.map(([v, l]) => `<option value="${v}" ${v === dir ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      </div>
+    </div>
+    ${error ? `<div class="error">${esc(error)}</div>` : !list.length ? `<div class="empty">No upcoming departures${line !== 'all' || dir !== 'both' ? ' matching your filters' : ''}.</div>` : `
+    <table>
+      <thead><tr><th>Line</th><th>Destination</th><th class="hide-sm">Dir</th><th class="hide-sm">Platform</th><th class="time">Departs</th></tr></thead>
+      <tbody>${list.map(d => {
+        const t = d.expected || d.scheduled;
+        const late = d.expected && d.scheduled && new Date(d.expected) - new Date(d.scheduled) >= 60000;
+        const mode = d.line?.transport_mode;
+        const dev = (d.deviations || []).filter(x => x.importance_level >= 5).map(x => x.message)[0];
+        return `<tr class="${d.state === 'CANCELLED' ? 'cancelled' : ''}">
+          <td><span class="line ${esc(mode)}" title="${esc(MODE[mode] || mode)}">${esc(d.line?.designation)}</span><div class="mode">${esc(MODE[mode] || mode || '')}</div></td>
+          <td>${esc(d.destination)}${d.via ? ` <span class="mode">via ${esc(d.via)}</span>` : ''}${dev ? `<div class="dev">⚠ ${esc(dev)}</div>` : ''}</td>
+          <td class="hide-sm dir">${d.compass ? ARROW[d.compass] : '–'}</td>
+          <td class="hide-sm">${esc(d.stop_point?.designation || '')}</td>
+          <td class="time ${late ? 'late' : ''}">${d.state === 'CANCELLED' ? 'Inställd' : mins(t)}<small>${hhmm(t)}${late ? ` (${hhmm(d.scheduled)})` : ''}</small></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`}
+    <div class="updated">Updated ${new Date().toLocaleTimeString('sv-SE', { timeZone: TZ })} · refreshes every 30 s</div>`;
+
+  panel.querySelector('#line').addEventListener('change', e => {
+    localStorage.setItem(lineStoreKey(fav.id), e.target.value);
+    renderPanel();
+  });
+  panel.querySelector('#dir').addEventListener('change', e => {
+    localStorage.setItem(dirKey(fav.id), e.target.value);
+    renderPanel();
+  });
+}
+
+async function load() {
+  clearTimeout(timer);
+  const fav = favs[current];
+  if (!fav) {
+    panel.innerHTML = `<div class="empty">No stops chosen yet. <a href="/admin">Choose your favourites</a>.</div>`;
+    return;
+  }
+  if (!last || last.id !== fav.id) panel.innerHTML = '<div class="empty">Loading…</div>';
+  try {
+    const r = await fetch('/api/departures/' + fav.id + '?' + new URLSearchParams({
+      ...(fav.axis && fav.axis !== 'auto' ? { axis: fav.axis } : {}),
+      ...(fav.modes?.length ? { modes: fav.modes.join(',') } : {}),
+      ...(fav.lines?.length ? { lines: fav.lines.join(',') } : {}),
+    }));
+    const data = await r.json();
+    last = r.ok ? { id: fav.id, ...data } : { id: fav.id, axis: 'NS', departures: [], error: data.error || 'Could not load departures' };
+  } catch (e) {
+    last = { id: fav.id, axis: last?.axis || 'NS', departures: [], error: 'Network error – retrying…' };
+  }
+  if (favs[current]?.id === fav.id) renderPanel();
+  timer = setTimeout(load, REFRESH_MS);
+}
+
+fetch('/api/favourites').then(r => r.json()).then(f => {
+  favs = f;
+  if (!favs[current]) current = Math.max(0, favs.findIndex(Boolean));
+  renderTabs(); load();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+# runtime data
+favourites.json
+sites-cache.json
+stop-areas-cache.json
+*.log

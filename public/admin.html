@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SL avgångar – Admin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Choose your 4 favourite stops</h1>
+  <a href="/">← Departures</a>
+</header>
+<main>
+  <div class="panel" id="slots"></div>
+  <div class="actions">
+    <button class="btn primary" id="save">Save</button>
+    <span class="saved" id="status"></span>
+  </div>
+  <p class="updated">Search any SL stop: bus stops, tunnelbana, pendeltåg, tvärbana, lokalbanor and boats.</p>
+</main>
+<script>
+let favs = [null, null, null, null];
+const slotsEl = document.getElementById('slots');
+const statusEl = document.getElementById('status');
+const MODE = { METRO: 'Tunnelbana', TRAIN: 'Pendeltåg', TRAM: 'Spårväg / lokalbana', BUS: 'Buss', SHIP: 'Båt', FERRY: 'Färja' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const linesCache = {};   // site id -> [{key, mode, designation}]
+const linesOpen = {};    // slot index -> expanded?
+
+function linesBlock(f, i) {
+  const all = linesCache[f.id];
+  const sel = f.lines || [];
+  const summary = !sel.length ? 'all lines' : sel.map(k => k.split('|')[1]).join(', ');
+  let body = '<div class="updated">Loading lines…</div>';
+  if (all) {
+    // lines of the chosen transport types, plus saved ones not seen right now
+    const known = new Set(all.map(l => l.key));
+    const list = [...all, ...sel.filter(k => !known.has(k)).map(k => ({ key: k, mode: k.split('|')[0], designation: k.split('|')[1] }))]
+      .filter(l => !f.modes?.length || f.modes.includes(l.mode));
+    const groups = [...new Set(list.map(l => l.mode))];
+    body = !list.length ? '<div class="updated">No lines found.</div>' : `
+      <div class="line-actions"><a href="#" data-act="all">All</a> · <a href="#" data-act="none">None</a></div>
+      ${groups.map(m => `<div class="line-group"><span class="mode">${MODE[m] || m}</span><div class="line-boxes">${list.filter(l => l.mode === m).map(l => `
+        <label class="line-chip"><input type="checkbox" value="${esc(l.key)}" ${!sel.length || sel.includes(l.key) ? 'checked' : ''}><span class="line ${esc(l.mode)}">${esc(l.designation)}</span></label>`).join('')}
+      </div></div>`).join('')}`;
+  }
+  return `<details class="lines" ${linesOpen[i] ? 'open' : ''}><summary>Lines: <b>${esc(summary)}</b></summary>${body}</details>`;
+}
+
+async function loadLines(f) {
+  if (linesCache[f.id]) return;
+  try { linesCache[f.id] = await (await fetch('/api/lines/' + f.id)).json(); }
+  catch { linesCache[f.id] = []; }
+  render();
+}
+
+function render() {
+  slotsEl.innerHTML = favs.map((f, i) => `
+    <div class="slot" data-i="${i}">
+      <label>Tab ${i + 1}</label>
+      <div>
+        <div class="current">${f ? esc(f.name) + (f.note ? ` <small>(${esc(f.note)})</small>` : '') : '<small>— empty —</small>'}</div>
+        ${f && f.available?.length > 1 ? `<div class="modes">${f.available.map(m => `
+          <label><input type="checkbox" value="${m}" ${!f.modes?.length || f.modes.includes(m) ? 'checked' : ''}> ${MODE[m] || m}</label>`).join('')}
+        </div>` : ''}
+        ${f ? linesBlock(f, i) : ''}
+        <div class="search-wrap">
+          <input type="search" placeholder="Search stop, e.g. Slussen, Odenplan…" autocomplete="off">
+          <div class="results" hidden></div>
+        </div>
+      </div>
+      <div>
+        <select class="axis" ${f ? '' : 'disabled'} title="Which directions this stop's dropdown offers">
+          ${[['auto', 'Directions: auto'], ['NS', 'North / South'], ['EW', 'East / West']].map(([v, l]) => `<option value="${v}" ${(f?.axis || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <button class="btn clear" ${f ? '' : 'disabled'}>Clear</button>
+      </div>
+    </div>`).join('');
+
+  slotsEl.querySelectorAll('.slot').forEach(slot => {
+    const i = +slot.dataset.i;
+    const input = slot.querySelector('input');
+    const results = slot.querySelector('.results');
+    let timer, hits = [], active = -1;
+
+    const pick = h => { favs[i] = h && { id: h.id, name: h.name, note: h.note, available: h.modes || [], modes: [], lines: [], axis: 'auto' }; statusEl.textContent = 'Unsaved changes'; render(); };
+    const show = () => {
+      results.hidden = !hits.length;
+      results.innerHTML = hits.map((h, j) => `<div data-j="${j}" class="${j === active ? 'active' : ''}">${esc(h.name)}${h.note ? ` <small>${esc(h.note)}</small>` : ''}</div>`).join('');
+    };
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const q = input.value.trim();
+        hits = q.length < 2 ? [] : await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+        active = -1; show();
+      }, 200);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { active = Math.min(active + 1, hits.length - 1); show(); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); show(); e.preventDefault(); }
+      if (e.key === 'Enter' && hits.length) pick(hits[Math.max(active, 0)]);
+      if (e.key === 'Escape') results.hidden = true;
+    });
+    input.addEventListener('blur', () => setTimeout(() => results.hidden = true, 150));
+    results.addEventListener('mousedown', e => { const d = e.target.closest('[data-j]'); if (d) pick(hits[+d.dataset.j]); });
+    slot.querySelector('.axis').addEventListener('change', e => { favs[i] = { ...favs[i], axis: e.target.value }; statusEl.textContent = 'Unsaved changes'; });
+    slot.querySelectorAll('.modes input').forEach(cb => cb.addEventListener('change', () => {
+      const boxes = [...slot.querySelectorAll('.modes input')];
+      const on = boxes.filter(b => b.checked).map(b => b.value);
+      if (!on.length) { cb.checked = true; return; }          // keep at least one
+      favs[i].modes = on.length === boxes.length ? [] : on;   // all = no filter
+      statusEl.textContent = 'Unsaved changes';
+      render();
+    }));
+    slot.querySelector('.clear').addEventListener('click', () => pick(null));
+
+    const det = slot.querySelector('details.lines');
+    if (det) {
+      det.addEventListener('toggle', () => { linesOpen[i] = det.open; if (det.open) loadLines(favs[i]); });
+      if (det.open) loadLines(favs[i]);
+      const boxes = () => [...det.querySelectorAll('.line-boxes input')];
+      const update = () => {
+        const all = boxes(), on = all.filter(b => b.checked).map(b => b.value);
+        favs[i].lines = on.length === all.length ? [] : on;   // all = no filter
+        statusEl.textContent = 'Unsaved changes';
+        render();
+      };
+      det.addEventListener('change', e => {
+        if (!e.target.matches('.line-boxes input')) return;
+        if (!boxes().some(b => b.checked)) { e.target.checked = true; return; }  // keep at least one
+        update();
+      });
+      det.querySelectorAll('[data-act]').forEach(a => a.addEventListener('click', e => {
+        e.preventDefault();
+        const all = boxes();
+        if (a.dataset.act === 'all') all.forEach(b => b.checked = true);
+        else { all.forEach(b => b.checked = false); all[0].checked = true; }   // "None" leaves the first so one is shown
+        update();
+      }));
+    }
+  });
+}
+
+document.getElementById('save').addEventListener('click', async () => {
+  const r = await fetch('/api/favourites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(favs) });
+  statusEl.textContent = r.ok ? '✓ Saved in this browser' : 'Save failed: ' + ((await r.json().catch(() => ({}))).error || r.status);
+  if (r.ok) load();
+});
+
+const load = () => fetch('/api/favourites').then(r => r.json()).then(f => { favs = f; render(); });
+load();
+</script>
+</body>
+</html>
