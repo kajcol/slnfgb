@@ -30,6 +30,16 @@ relative to the stop.
 Known limit: the API returns at most 3 departures per line and direction per
 stop, so a tab filtered to a few lines can show fewer than 10 departures.
 
+## Deploying on Render
+
+`render.yaml` describes a free web service (Frankfurt). On render.com:
+New → Blueprint → choose this repo → Apply. Render sets `PORT`; the server reads it.
+
+Free services sleep after 15 min without visitors; the next visit takes about a minute.
+
+The committed `*-cache.json` files are fallback stop data, used if SL rate-limits
+the download on a fresh start.
+
 ## Before deploying publicly
 
 The server is stateless (favourites are in cookies), so any Node host works.
