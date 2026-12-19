@@ -8,7 +8,7 @@ const SL = (() => {
   // run it with `node api/dev-server.js`; pages opened from this machine or the local
   // network use it. SL's API is used whenever the function fails.
   const LOCAL = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-  const DEPARTURES_API = LOCAL ? `http://${location.hostname}:7071/api` : '';
+  const DEPARTURES_API = LOCAL ? `http://${location.hostname}:7071/api` : 'https://slnfgb-departures-brc8ewbebxe9dnb6.swedencentral-01.azurewebsites.net/api';
   const MODE_ORDER = ['METRO', 'TRAIN', 'TRAM', 'BUS', 'SHIP', 'FERRY'];
   const norm = s => (s || '').toLowerCase().normalize('NFC').replace(/[^a-zåäöéü0-9]/g, '');
 
