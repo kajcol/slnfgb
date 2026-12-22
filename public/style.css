@@ -72,7 +72,8 @@ details.lines summary b { color: var(--text); font-weight: 600; }
 button.btn { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
-.saved { color: var(--ok); font-size: 14px; }
+.saved { color: var(--ok); font-size: 14px; min-height: 1.4em; }
+.saved.error { color: var(--late); }
 
 @media (max-width: 560px) {
   .tabs { grid-template-columns: repeat(2, 1fr); }

@@ -14,10 +14,9 @@
 <main>
   <div class="panel" id="slots"></div>
   <div class="actions">
-    <button class="btn primary" id="save">Save</button>
-    <span class="saved" id="status"></span>
+    <span class="saved" id="status" role="status"></span>
   </div>
-  <p class="updated">Search any SL stop: bus stops, tunnelbana, pendeltåg, tvärbana, lokalbanor and boats.</p>
+  <p class="updated">Changes are saved automatically in this browser. Search any SL stop: bus stops, tunnelbana, pendeltåg, tvärbana, lokalbanor and boats.</p>
 </main>
 <script src="sl.js"></script>
 <script>
@@ -86,7 +85,7 @@ function render() {
     const results = slot.querySelector('.results');
     let timer, hits = [], active = -1;
 
-    const pick = h => { favs[i] = h && { id: h.id, name: h.name, note: h.note, available: h.modes || [], modes: [], lines: [], axis: 'auto' }; statusEl.textContent = 'Unsaved changes'; render(); };
+    const pick = h => { favs[i] = h && { id: h.id, name: h.name, note: h.note, available: h.modes || [], modes: [], lines: [], axis: 'auto' }; save(); render(); };
     const show = () => {
       results.hidden = !hits.length;
       results.innerHTML = hits.map((h, j) => `<div data-j="${j}" class="${j === active ? 'active' : ''}">${esc(h.name)}${h.note ? ` <small>${esc(h.note)}</small>` : ''}</div>`).join('');
@@ -107,13 +106,13 @@ function render() {
     });
     input.addEventListener('blur', () => setTimeout(() => results.hidden = true, 150));
     results.addEventListener('mousedown', e => { const d = e.target.closest('[data-j]'); if (d) pick(hits[+d.dataset.j]); });
-    slot.querySelector('.axis').addEventListener('change', e => { favs[i] = { ...favs[i], axis: e.target.value }; statusEl.textContent = 'Unsaved changes'; });
+    slot.querySelector('.axis').addEventListener('change', e => { favs[i] = { ...favs[i], axis: e.target.value }; save(); });
     slot.querySelectorAll('.modes input').forEach(cb => cb.addEventListener('change', () => {
       const boxes = [...slot.querySelectorAll('.modes input')];
       const on = boxes.filter(b => b.checked).map(b => b.value);
       if (!on.length) { cb.checked = true; return; }          // keep at least one
       favs[i].modes = on.length === boxes.length ? [] : on;   // all = no filter
-      statusEl.textContent = 'Unsaved changes';
+      save();
       render();
     }));
     slot.querySelector('.clear').addEventListener('click', () => pick(null));
@@ -126,7 +125,7 @@ function render() {
       const update = () => {
         const all = boxes(), on = all.filter(b => b.checked).map(b => b.value);
         favs[i].lines = on.length === all.length ? [] : on;   // all = no filter
-        statusEl.textContent = 'Unsaved changes';
+        save();
         render();
       };
       det.addEventListener('change', e => {
@@ -145,10 +144,20 @@ function render() {
   });
 }
 
-document.getElementById('save').addEventListener('click', () => {
-  try { SL.saveFavs(favs); statusEl.textContent = '✓ Saved in this browser'; }
-  catch (e) { statusEl.textContent = 'Save failed: ' + e.message; }
-});
+// Every change is saved straight away, in this browser.
+let statusTimer;
+function save() {
+  clearTimeout(statusTimer);
+  try {
+    SL.saveFavs(favs);
+    statusEl.classList.remove('error');
+    statusEl.textContent = '✓ Saved';
+    statusTimer = setTimeout(() => statusEl.textContent = '', 2500);
+  } catch (e) {
+    statusEl.classList.add('error');
+    statusEl.textContent = 'Could not save: ' + e.message;
+  }
+}
 
 // Show the saved favourites, then add which transport types each stop has.
 favs = SL.getFavs();
