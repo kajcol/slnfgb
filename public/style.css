@@ -1,10 +1,10 @@
 :root {
   --bg: #f4f5f7; --card: #fff; --text: #1b1f24; --muted: #68707a; --line: #e2e5ea;
-  --accent: #0a62b8; --late: #c0392b; --ok: #1e8449;
+  --accent: #0a62b8; --late: #c0392b; --ok: #1e8449; --soon: #1e8449;
   --metro: #0a62b8; --train: #e0218a; --bus: #c0392b; --tram: #d77d00; --ship: #00838f;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #111418; --card: #1b2027; --text: #e8ebef; --muted: #98a1ad; --line: #2c333c; --accent: #5aa6f0; }
+  :root { --bg: #111418; --card: #1b2027; --text: #e8ebef; --muted: #98a1ad; --line: #2c333c; --accent: #5aa6f0; --late: #ef6b5b; --soon: #4cc27e; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
@@ -29,17 +29,22 @@ table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 6px; border-bottom: 1px solid var(--line); }
 td { padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 tr:last-child td { border-bottom: none; }
-td.time { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+td.time { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 th.time { text-align: right; }
-td.time small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
-td.time.late small { color: var(--late); }
+/* departure time: the clock time large, minutes left in a small label beside it */
+td.time .when { display: inline-flex; align-items: center; justify-content: flex-end; }
+td.time .clock { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+td.time.late .clock { color: var(--late); }
+td.time s { color: var(--muted); font-size: 12px; margin-right: 4px; }
+td.time .pill { min-width: 46px; text-align: center; padding: 1px 8px; margin-right: 8px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 12px; }
+td.time .pill.now { background: var(--soon); color: #fff; font-weight: 600; }
 .line { display: inline-block; min-width: 42px; text-align: center; padding: 2px 6px; border-radius: 5px; color: #fff; font-weight: 700; font-size: 14px; }
 .METRO { background: var(--metro); } .TRAIN { background: var(--train); } .BUS { background: var(--bus); }
 .TRAM { background: var(--tram); } .SHIP, .FERRY { background: var(--ship); }
 .mode { font-size: 12px; color: var(--muted); }
 .dir { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .dev { font-size: 12px; color: var(--late); }
-.cancelled td { text-decoration: line-through; opacity: .6; }
+.cancelled td:not(.time) { text-decoration: line-through; opacity: .6; }
 .empty, .error { padding: 24px 4px; color: var(--muted); text-align: center; }
 .error { color: var(--late); }
 .error p { margin: 0 0 12px; }
@@ -78,5 +83,9 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 @media (max-width: 560px) {
   .tabs { grid-template-columns: repeat(2, 1fr); }
   .hide-sm { display: none; }
+  /* phones: minutes under the clock time; a late time's red says enough without the crossed-out one */
+  td.time .when { flex-direction: column-reverse; align-items: flex-end; gap: 2px; }
+  td.time s { display: none; }
+  td.time .pill { min-width: 0; margin: 0; padding: 0 7px; }
   .slot { grid-template-columns: 1fr; }
 }

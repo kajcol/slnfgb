@@ -47,10 +47,8 @@ const hhmm = iso => iso ? iso.slice(11, 16) : '';
 // SL times are Stockholm wall-clock without a zone; compare against Stockholm "now".
 const TZ = 'Europe/Stockholm';
 const sthlmNow = () => new Date(new Date().toLocaleString('sv-SE', { timeZone: TZ }).replace(' ', 'T'));
-function mins(iso) {
-  const m = Math.round((new Date(iso) - sthlmNow()) / 60000);
-  return m <= 0 ? 'Nu' : m + ' min';
-}
+const minsLeft = iso => Math.round((new Date(iso) - sthlmNow()) / 60000);
+const mins = m => m <= 0 ? 'Nu' : m + ' min';
 
 function renderPanel() {
   const fav = favs[current];
@@ -101,7 +99,8 @@ function renderPanel() {
           <td>${esc(d.destination)}${d.via ? ` <span class="mode">via ${esc(d.via)}</span>` : ''}${dev ? `<div class="dev">⚠ ${esc(dev)}</div>` : ''}</td>
           <td class="hide-sm dir">${d.compass ? ARROW[d.compass] : '–'}</td>
           <td class="hide-sm">${esc(d.stop_point?.designation || '')}</td>
-          <td class="time ${late ? 'late' : ''}">${d.state === 'CANCELLED' ? 'Inställd' : mins(t)}<small>${hhmm(t)}${late ? ` (${hhmm(d.scheduled)})` : ''}</small></td>
+          <td class="time ${late ? 'late' : ''}"><span class="when">${d.state === 'CANCELLED' ? '<span class="pill">Inställd</span>'
+            : `<span class="pill ${minsLeft(t) <= 0 ? 'now' : ''}">${mins(minsLeft(t))}</span>${late ? `<s>${hhmm(d.scheduled)}</s>` : ''}`}<span class="clock">${hhmm(t)}</span></span></td>
         </tr>`;
       }).join('')}</tbody>
     </table>`}
