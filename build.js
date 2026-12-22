@@ -251,8 +251,8 @@ async function buildLines(key, sites, stopPoints) {
     if (ids) pointSites.set(String(p.gid), ids);
   }
 
-  // GTFS route ids are SL line gids; the line list gives the mode and designation that
-  // departures use. Lines from both of SL's transport authorities.
+  // GTFS route ids are SL line gids; the line list gives the mode departures use.
+  // Lines from both of SL's transport authorities.
   const slLines = new Map();
   for (const auth of [1, 8]) {
     try {
@@ -270,6 +270,9 @@ async function buildLines(key, sites, stopPoints) {
   let unknownRoutes = 0;
   await eachRow(entries, 'routes.txt', ['route_id', 'route_short_name', 'route_type'], r => {
     let line = slLines.get(r.route_id);
+    // the mode comes from SL's line list, but the name from the timetable: SL's list calls
+    // e.g. 818C just "818", while departures (SL's and Trafiklab's) say "818C"
+    if (line && r.route_short_name) line = `${line.split('|')[0]}|${r.route_short_name}`;
     if (!line) {
       // variants such as "<gid of 27>-27S" take the mode of their line
       const mode = slLines.get(r.route_id.split('-')[0])?.split('|')[0] || gtfsMode(r.route_type);
